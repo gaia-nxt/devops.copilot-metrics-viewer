@@ -1,0 +1,77 @@
+name: "Deploy Infrastructure"
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "deployment/terraform/**"
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: opentofu-sai-copilot-metrics-prod
+  cancel-in-progress: false
+
+jobs:
+  opentofu:
+    name: OpenTofu Plan & Apply
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deployment/terraform
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Azure Login
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Get GitHub App Token for gaia-nxt
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          owner: "gaia-nxt"
+          repositories: "terraform-modules"
+          permission-contents: "read"
+          client-id: ${{ secrets.GH_GAIA_NXT_TF_MODULES_APP_ID }}
+          private-key: ${{ secrets.GH_GAIA_NXT_TF_MODULES_APP_PK }}
+          skip-token-revoke: "true"
+
+      - name: Configure Git Authentication for gaia-nxt token
+        run: |
+          git config --global --add url."https://x-access-token:${{ steps.app-token.outputs.token }}@github.com/gaia-nxt".insteadOf "https://github.com/gaia-nxt"
+          git config --global --add url."https://x-access-token:${{ steps.app-token.outputs.token }}@github.com/gaia-nxt".insteadOf "ssh://git@github.com/gaia-nxt"
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_version: "1.13.2"
+
+      - name: Install kubelogin
+        uses: azure/use-kubelogin@v1
+        with:
+          kubelogin-version: "v0.2.15"
+
+      - name: OpenTofu Format Check
+        run: tofu fmt -check -recursive
+
+      - name: OpenTofu Init
+        run: tofu init -backend-config=backend.hcl
+        env:
+          ARM_USE_AZUREAD: "true"
+
+      - name: OpenTofu Validate
+        run: tofu validate
+
+      - name: OpenTofu Plan
+        run: tofu plan -out=tfplan
+
+      - name: OpenTofu Apply
+        run: tofu apply -auto-approve tfplan
