@@ -1,0 +1,19 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sai-copilot-metrics-prod
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - route.yaml
+  - external-secret.yaml
+  - secret-store.yaml
+  - postgres-cluster.yaml
+  - cronjob.yaml
+
+images:
+  - name: acrbaseproductioneuwestv2vq.azurecr.io/gaia-nxt/copilot-metrics-viewer
+    newTag: placeholder
+  - name: acrbaseproductioneuwestv2vq.azurecr.io/gaia-nxt/copilot-metrics-viewer-sync
+    newTag: placeholder
